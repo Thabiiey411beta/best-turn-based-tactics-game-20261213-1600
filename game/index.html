@@ -3,22 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Ashen Banner — a turn-based tactics game</title>
+<title>Ashen Banner — a turn-based tactics campaign</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<main class="frame">
-  <header class="masthead">
-    <h1>Ashen Banner</h1>
-    <p>Five banners against the ash. Move on the blue, strike on the red, hold the high ground — and bring everyone home.</p>
-  </header>
-  <div id="stage" aria-label="Ashen Banner game stage"></div>
-  <footer class="controls">
-    <span><b>Click</b> a blue tile to move</span>
-    <span><b>Click</b> a red foe to attack (forecast first)</span>
-    <span><b>Wait</b> ends a unit's turn</span>
-    <span><b>Tab</b> inspect &nbsp; <b>M</b> mute &nbsp; <b>R</b> restart battle</span>
-  </footer>
+<main id="wrap">
+  <div id="stage" aria-label="Ashen Banner tactics game"></div>
+  <p id="caption">Ashen Banner · Command five heroes through three battles. Click a blue tile to move, a red foe to strike, a green ally to heal. Keys: arrows + Enter, W wait, Esc cancel, Tab inspect, M mute, R restart.</p>
 </main>
 <script src="vendor/pixi.min.js"></script>
 <script src="vendor/gsap.min.js"></script>

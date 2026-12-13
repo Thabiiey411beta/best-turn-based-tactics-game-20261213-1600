@@ -2,30 +2,30 @@
 html, body { margin: 0; padding: 0; }
 body {
   min-height: 100vh;
-  background:
-    radial-gradient(1200px 600px at 50% -10%, #1d3550 0%, rgba(29,53,80,0) 60%),
-    radial-gradient(900px 500px at 85% 110%, #3a2417 0%, rgba(58,36,23,0) 55%),
-    #0a121e;
-  color: #e8eef6;
-  font-family: Georgia, 'Times New Roman', serif;
-  display: flex; justify-content: center;
+  background: radial-gradient(1200px 700px at 50% 18%, #14324a 0%, #0a1626 55%, #050b14 100%);
+  color: #e8dcc0;
+  font-family: Georgia, "Times New Roman", serif;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
 }
-.frame { width: min(1320px, 98vw); padding: 18px 10px 26px; }
-.masthead { text-align: center; margin-bottom: 12px; }
-.masthead h1 {
-  margin: 0; font-size: 44px; letter-spacing: 6px; font-weight: 700;
-  color: #f3c96b; text-shadow: 0 2px 18px rgba(243,201,107,.35), 0 1px 0 #5a3d12;
-  text-transform: uppercase;
-}
-.masthead p { margin: 6px 0 0; color: #a9bdd4; font-style: italic; font-size: 16px; }
+#wrap { padding: 14px 10px 20px; }
 #stage {
-  border: 1px solid #35506e; border-radius: 14px; overflow: hidden;
-  box-shadow: 0 24px 60px rgba(0,0,0,.55), inset 0 0 0 1px rgba(255,255,255,.04);
-  background: #0d1826; line-height: 0;
+  width: 1280px;
+  height: 748px;
+  margin: 0 auto;
+  border: 2px solid #c9a44c;
+  border-radius: 10px;
+  overflow: hidden;
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.65), 0 0 0 6px rgba(20, 50, 74, 0.55);
+  background: #0a1626;
 }
-#stage canvas { width: 100%; height: auto; display: block; }
-.controls {
-  display: flex; flex-wrap: wrap; gap: 8px 26px; justify-content: center;
-  margin-top: 12px; color: #8fa6bf; font-size: 14px;
+#stage canvas { display: block; }
+#caption {
+  width: 1280px;
+  margin: 10px auto 0;
+  text-align: center;
+  font-size: 14px;
+  letter-spacing: 0.02em;
+  color: #b9c6d4;
 }
-.controls b { color: #f3c96b; font-weight: 700; }

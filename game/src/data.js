@@ -1,124 +1,129 @@
-// data.js — the whole rulebook as data: unit classes, terrain, and the
-// three battles of the Ashen Banner campaign. No logic lives here; board.js
-// reads these tables, so a new battle is a new map string, not new code.
+// Static campaign data for Ashen Banner: terrain, the five heroes who
+// persist across all three battles, the enemy roster, and the maps.
+// Maps are 11 columns by 8 rows; one character per tile.
 
 export const COLS = 11;
 export const ROWS = 8;
+export const TILE = 76;
 
-// Terrain: move = movement points to enter, def = damage soaked while
-// standing there, avoid = hit-chance penalty for attackers, heal = HP
-// restored at the start of the unit's turn, rangeBonus = extra attack
-// range for ranged classes standing there.
 export const TERRAIN = {
-  '.': { name: 'Plain',   move: 1, def: 0, avoid: 0,  heal: 0, rangeBonus: 0 },
-  'F': { name: 'Forest',  move: 2, def: 1, avoid: 20, heal: 0, rangeBonus: 0 },
-  'H': { name: 'Hill',    move: 2, def: 1, avoid: 10, heal: 0, rangeBonus: 1 },
-  '~': { name: 'River',   move: 99, def: 0, avoid: 0, heal: 0, rangeBonus: 0 },
-  'B': { name: 'Bridge',  move: 1, def: 0, avoid: 0,  heal: 0, rangeBonus: 0 },
-  'T': { name: 'Fort',    move: 2, def: 2, avoid: 15, heal: 4, rangeBonus: 0 },
-  'V': { name: 'Village', move: 1, def: 1, avoid: 10, heal: 5, rangeBonus: 0 },
+  '.': { name: 'Plain', move: 1, def: 0, avoid: 0, heal: 0, blurb: 'Open ground. No cover.' },
+  F: { name: 'Forest', move: 2, def: 1, avoid: 20, heal: 0, blurb: 'Pines grant +1 DEF and +20 avoid.' },
+  H: { name: 'Hill', move: 2, def: 1, avoid: 10, heal: 0, blurb: 'High ground: +1 DEF, +10 avoid, +1 ATK and +1 range for ranged weapons.' },
+  '~': { name: 'River', move: 99, def: 0, avoid: 0, heal: 0, blurb: 'Swift water. Impassable except at the bridge.' },
+  B: { name: 'Bridge', move: 1, def: 0, avoid: 0, heal: 0, blurb: 'A plank bridge over the river. No cover — do not linger.' },
+  T: { name: 'Fort', move: 2, def: 2, avoid: 15, heal: 4, blurb: 'Old stonework: +2 DEF, +15 avoid, restores 4 HP each round.' },
+  V: { name: 'Village', move: 1, def: 1, avoid: 10, heal: 5, blurb: 'Shelter and supplies: +1 DEF, +10 avoid, restores 5 HP each round.' },
 };
 
-// Unit classes. range is [min, max] in Manhattan tiles. spd drives the
-// initiative turn order; skl drives hit and crit; mov is movement points.
-// kind picks the baked sprite, the attack animation and the sound.
-export const CLASSES = {
-  knight:   { label: 'Knight',   hp: 30, atk: 11, def: 6, spd: 5, skl: 7, mov: 4, range: [1, 1], kind: 'sword',  blurb: 'Armoured wall. Soaks hits, holds chokes.' },
-  spear:    { label: 'Spearman', hp: 26, atk: 10, def: 4, spd: 7, skl: 8, mov: 5, range: [1, 1], kind: 'spear',  blurb: 'Fast feet, long reach, first to the fight.' },
-  archer:   { label: 'Archer',   hp: 21, atk: 10, def: 2, spd: 8, skl: 10, mov: 4, range: [2, 3], kind: 'bow',   blurb: 'Strikes from three tiles. Hills extend her.' },
-  mage:     { label: 'Mage',     hp: 19, atk: 13, def: 1, spd: 6, skl: 8, mov: 4, range: [1, 2], kind: 'magic',  blurb: 'Ignores armour. Fragile as paper.' },
-  cleric:   { label: 'Cleric',   hp: 22, atk: 4,  def: 3, spd: 7, skl: 6, mov: 4, range: [1, 2], kind: 'staff',  blurb: 'Mends 12 HP from two tiles away.' },
-  raider:   { label: 'Raider',   hp: 24, atk: 9,  def: 3, spd: 7, skl: 6, mov: 5, range: [1, 1], kind: 'axe',    blurb: 'Ash-raider. Quick, reckless, everywhere.' },
-  brute:    { label: 'Brute',    hp: 38, atk: 13, def: 4, spd: 3, skl: 5, mov: 3, range: [1, 1], kind: 'axe',    blurb: 'A walking siege engine. Kite him.' },
-  hexer:    { label: 'Hexer',    hp: 20, atk: 11, def: 1, spd: 6, skl: 7, mov: 4, range: [1, 2], kind: 'magic',  blurb: 'Ash-magic that melts armour.' },
-  crossbow: { label: 'Crossbow', hp: 22, atk: 10, def: 2, spd: 5, skl: 9, mov: 4, range: [2, 3], kind: 'bow',    blurb: 'Picks at your back line from range.' },
-  warlord:  { label: 'Warlord',  hp: 46, atk: 15, def: 7, spd: 6, skl: 9, mov: 4, range: [1, 1], kind: 'sword',  blurb: 'Vex the Ashen. End him, end the war.' },
-};
-
-// The five who carry the banner. They persist across battles: HP carries
-// over (villages and the cleric matter), and kills earn levels.
+// weapon: sword | spear | bow | magic | staff | axe
+// kind drives the baked sprite; magic ignores armour; staff heals.
 export const HEROES = [
-  { id: 'rowan', name: 'Rowan', cls: 'knight' },
-  { id: 'sella', name: 'Sella', cls: 'spear' },
-  { id: 'wren',  name: 'Wren',  cls: 'archer' },
-  { id: 'odo',   name: 'Odo',   cls: 'mage' },
-  { id: 'mira',  name: 'Mira',  cls: 'cleric' },
+  { id: 'rowan', name: 'Rowan', cls: 'Knight', weapon: 'sword', maxHp: 30, atk: 11, def: 6, spd: 5, skl: 7, mov: 4, minRange: 1, maxRange: 1,
+    blurb: 'Captain of the Ashen Banner. A wall of teal and gold who holds the bridge alone.' },
+  { id: 'sella', name: 'Sella', cls: 'Spearman', weapon: 'spear', maxHp: 26, atk: 10, def: 4, spd: 7, skl: 8, mov: 5, minRange: 1, maxRange: 1,
+    blurb: 'Fastest feet in the company. Her spear finds the gap in any shield wall.' },
+  { id: 'wren', name: 'Wren', cls: 'Archer', weapon: 'bow', maxHp: 21, atk: 10, def: 2, spd: 8, skl: 10, mov: 4, minRange: 2, maxRange: 3,
+    blurb: 'A pinewood hunter. Deadly from a hilltop, fragile up close — keep her screened.' },
+  { id: 'odo', name: 'Odo', cls: 'Mage', weapon: 'magic', maxHp: 19, atk: 13, def: 1, spd: 6, skl: 8, mov: 4, minRange: 1, maxRange: 2,
+    blurb: 'His ember magic ignores armour entirely. Brutes and warlords fear him most.' },
+  { id: 'mira', name: 'Mira', cls: 'Cleric', weapon: 'staff', maxHp: 22, atk: 4, def: 3, spd: 7, skl: 6, mov: 4, minRange: 1, maxRange: 2, heal: 12,
+    blurb: 'Her staff restores 12 HP to a wounded ally. The enemy knows it — guard her.' },
 ];
 
-// Three battles, each a map that ends: rout the enemy force. Deployment
-// tiles are [col, row]. Enemy lists name class + tile; the warlord is the
-// final battle's boss but the rout rule still applies to his whole force.
+export const ENEMY_TYPES = {
+  raider: { name: 'Raider', cls: 'Raider', weapon: 'axe', maxHp: 24, atk: 9, def: 3, spd: 7, skl: 6, mov: 5, minRange: 1, maxRange: 1,
+    blurb: 'A river-bandit with a notched axe and nothing to lose.' },
+  brute: { name: 'Brute', cls: 'Brute', weapon: 'axe', maxHp: 38, atk: 13, def: 4, spd: 3, skl: 5, mov: 3, minRange: 1, maxRange: 1,
+    blurb: 'Slow, huge, and hard to shift. Magic and arrows wear him down.' },
+  hexer: { name: 'Hexer', cls: 'Hexer', weapon: 'magic', maxHp: 20, atk: 11, def: 1, spd: 6, skl: 7, mov: 4, minRange: 1, maxRange: 2,
+    blurb: 'A curse-slinger whose hexes ignore armour. Kill her first.' },
+  crossbow: { name: 'Crossbow', cls: 'Crossbowman', weapon: 'bow', maxHp: 22, atk: 10, def: 2, spd: 5, skl: 9, mov: 4, minRange: 2, maxRange: 3,
+    blurb: 'A patient shot from the far bank. He cannot answer a blade at arm\u2019s length.' },
+  vex: { name: 'Vex', cls: 'Warlord', weapon: 'boss', maxHp: 46, atk: 15, def: 7, spd: 6, skl: 9, mov: 4, minRange: 1, maxRange: 1,
+    blurb: 'The horned warlord of the Ashen Keep. He waits on his throne until you come within reach.' },
+};
+
 export const BATTLES = [
   {
     name: 'Battle I — The Ford at Dusk',
-    objective: 'Rout the raiders holding the ford',
-    seed: 1201,
+    short: 'The Ford at Dusk',
+    objective: 'Objective: rout the enemy force',
+    par: 8,
+    seed: 20261213,
+    intro: 'Raiders hold the far bank. Cross the bridge, hold the fort, and break them before dark.',
     map: [
-      '....F..F...',
-      '.FF....H.F.',
-      '....~~.....',
-      '.H..~~..F..',
-      '....BB.....',
-      '.F..~~..H..',
-      '....~~..F..',
-      '..V....F.T.',
+      '..F..~..F..',
+      '.H...~...H.',
+      '...F.~.F...',
+      '..V..B..T..',
+      '...F.~.F...',
+      '.H...~...H.',
+      '..F..~..F..',
+      '....V~.....',
     ],
-    deploy: [[1, 3], [2, 4], [0, 4], [1, 5], [0, 3]],
+    heroes: { rowan: [3, 3], sella: [3, 4], wren: [1, 2], odo: [1, 5], mira: [0, 3] },
     enemies: [
-      { cls: 'raider', name: 'Raider', at: [7, 4] },
-      { cls: 'raider', name: 'Raider', at: [8, 3] },
-      { cls: 'crossbow', name: 'Crossbow', at: [9, 5] },
-      { cls: 'brute', name: 'Brute', at: [8, 4] },
-      { cls: 'raider', name: 'Raider', at: [9, 2] },
+      { type: 'raider', x: 7, y: 2 },
+      { type: 'raider', x: 7, y: 5 },
+      { type: 'brute', x: 8, y: 3 },
+      { type: 'crossbow', x: 9, y: 1 },
+      { type: 'raider', x: 8, y: 6 },
     ],
   },
   {
     name: 'Battle II — Pines of the Fallen',
-    objective: 'Clear the pinewood ambush',
-    seed: 2402,
+    short: 'Pines of the Fallen',
+    objective: 'Objective: rout the enemy force',
+    par: 10,
+    seed: 20261214,
+    intro: 'An ambush among the pines. Use the forest and the old forts; watch for the hexer.',
     map: [
-      '.FF..F..FF.',
-      'F...F.H...F',
-      '..F....F...',
-      '.H..TT...H.',
-      '....TT..F..',
-      '..F....F...',
-      'F...H...F.F',
-      '.FF..V..FF.',
+      'F.F..F..F.F',
+      '.FF.T..FF..',
+      '..F...F..H.',
+      'H..FF...F..',
+      '.V.F..T.F..',
+      '..F..F...F.',
+      '.FF...FF.T.',
+      'F..H..V..F.',
     ],
-    deploy: [[0, 3], [1, 4], [0, 5], [1, 3], [0, 4]],
+    heroes: { rowan: [2, 6], sella: [3, 7], wren: [1, 7], odo: [4, 7], mira: [1, 5] },
     enemies: [
-      { cls: 'raider', name: 'Raider', at: [6, 3] },
-      { cls: 'raider', name: 'Raider', at: [7, 5] },
-      { cls: 'hexer', name: 'Hexer', at: [8, 4] },
-      { cls: 'crossbow', name: 'Crossbow', at: [9, 3] },
-      { cls: 'brute', name: 'Brute', at: [7, 4] },
-      { cls: 'raider', name: 'Raider', at: [9, 6] },
+      { type: 'raider', x: 7, y: 3 },
+      { type: 'raider', x: 8, y: 5 },
+      { type: 'brute', x: 8, y: 2 },
+      { type: 'hexer', x: 9, y: 4 },
+      { type: 'crossbow', x: 10, y: 1 },
+      { type: 'raider', x: 6, y: 1 },
     ],
   },
   {
     name: 'Battle III — The Ashen Keep',
-    objective: 'Defeat Vex the Ashen and his guard',
-    seed: 3603,
+    short: 'The Ashen Keep',
+    objective: 'Objective: rout the enemy force — slay Vex',
+    par: 12,
+    seed: 20261215,
+    intro: 'Vex waits above his ruined keep, ringed by brutes, hexers and crossbows. End it.',
     map: [
+      'T..F...F..T',
+      '..T..V..T..',
+      '.F...T...F.',
+      '...H...H...',
       '..F..T..F..',
-      '.H...T...H.',
-      '....FFF....',
-      '.F.......F.',
-      '....H.H....',
-      '.V..F.F..V.',
-      '....FFF....',
+      '.H...V...H.',
       '..F.....F..',
+      'T...V...T..',
     ],
-    deploy: [[4, 7], [5, 6], [3, 7], [6, 7], [5, 7]],
+    heroes: { rowan: [5, 6], sella: [4, 7], wren: [3, 7], odo: [7, 7], mira: [6, 7] },
     enemies: [
-      { cls: 'warlord', name: 'Vex', at: [5, 1] },
-      { cls: 'brute', name: 'Brute', at: [4, 2] },
-      { cls: 'brute', name: 'Brute', at: [6, 2] },
-      { cls: 'hexer', name: 'Hexer', at: [3, 1] },
-      { cls: 'hexer', name: 'Hexer', at: [7, 1] },
-      { cls: 'crossbow', name: 'Crossbow', at: [2, 3] },
-      { cls: 'crossbow', name: 'Crossbow', at: [8, 3] },
+      { type: 'vex', x: 5, y: 0 },
+      { type: 'brute', x: 4, y: 2 },
+      { type: 'brute', x: 6, y: 2 },
+      { type: 'hexer', x: 3, y: 1 },
+      { type: 'hexer', x: 7, y: 1 },
+      { type: 'crossbow', x: 2, y: 0 },
+      { type: 'crossbow', x: 8, y: 0 },
     ],
   },
 ];

@@ -1,164 +1,195 @@
-// board.js — pure tactics logic, no rendering: Dijkstra movement over
-// terrain costs, attack-range geometry, combat forecasts, and the enemy
-// AI's move scoring. Everything here is deterministic given the seeded
-// rng, and unit-testable in Node without a browser.
-
-import { COLS, ROWS, TERRAIN, CLASSES } from './data.js';
+// Pure board logic: terrain lookup, Dijkstra movement over terrain
+// costs, weapon ranges, combat forecasts, and the enemy AI scorer.
+// Nothing here touches the renderer, so every rule is testable alone.
+import { COLS, ROWS, TERRAIN } from './data.js';
 
 export const key = (x, y) => x + ',' + y;
 export const inBounds = (x, y) => x >= 0 && y >= 0 && x < COLS && y < ROWS;
 export const manhattan = (a, b) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
+export const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
-export function terrainAt(battle, x, y) {
-  return TERRAIN[battle.map[y][x]] || TERRAIN['.'];
+export function terrainAt(map, x, y) {
+  if (!inBounds(x, y)) return TERRAIN['~'];
+  return TERRAIN[map[y][x]] || TERRAIN['.'];
 }
-export function terrainChar(battle, x, y) { return battle.map[y][x]; }
-
-// Effective attack range: hills extend ranged classes by one tile.
-export function rangeOf(battle, unit) {
-  const [lo, hi] = CLASSES[unit.cls].range;
-  const bonus = hi > 1 ? terrainAt(battle, unit.x, unit.y).rangeBonus : 0;
-  return [lo, hi + bonus];
+export function terrainChar(map, x, y) {
+  return inBounds(x, y) ? map[y][x] : '~';
 }
 
-export function canHitFrom(battle, unit, from, target) {
-  const [lo, hi] = rangeOf(battle, { ...unit, x: from.x, y: from.y });
-  const d = Math.abs(from.x - target.x) + Math.abs(from.y - target.y);
-  return d >= lo && d <= hi;
+export function unitAt(units, x, y) {
+  return units.find((u) => u.alive && u.x === x && u.y === y) || null;
 }
 
-// Dijkstra over terrain move costs. Occupied tiles block passage for
-// enemies and stopping for everyone; allies may be passed through.
-// Returns a Map of "x,y" -> {x, y, cost, prev} for every tile the unit
-// can end its move on (including its start tile at cost 0).
-export function reachable(battle, units, unit) {
-  const mov = CLASSES[unit.cls].mov;
-  const occupied = new Map();
-  for (const u of units) if (u.hp > 0 && u !== unit) occupied.set(key(u.x, u.y), u);
+// Dijkstra over terrain movement costs. Allies may be passed through,
+// enemies block entirely, and nobody may stop on an occupied tile.
+// Returns a Map of "x,y" -> { x, y, cost, path } including the start.
+export function reachableTiles(unit, units, map) {
   const best = new Map();
-  const start = { x: unit.x, y: unit.y, cost: 0, prev: null };
+  const start = { x: unit.x, y: unit.y, cost: 0, path: [{ x: unit.x, y: unit.y }] };
   best.set(key(unit.x, unit.y), start);
   const queue = [start];
   while (queue.length) {
     queue.sort((a, b) => a.cost - b.cost);
     const cur = queue.shift();
-    if (best.get(key(cur.x, cur.y)).cost < cur.cost) continue;
+    if (cur.cost > (best.get(key(cur.x, cur.y)) || cur).cost) continue;
     for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-      const x = cur.x + dx, y = cur.y + dy;
-      if (!inBounds(x, y)) continue;
-      const step = terrainAt(battle, x, y).move;
-      if (step >= 99) continue;
-      const blocker = occupied.get(key(x, y));
-      if (blocker && blocker.side !== unit.side) continue;
-      const cost = cur.cost + step;
-      if (cost > mov) continue;
-      const seen = best.get(key(x, y));
-      if (!seen || cost < seen.cost) {
-        const node = { x, y, cost, prev: cur };
-        best.set(key(x, y), node);
+      const nx = cur.x + dx;
+      const ny = cur.y + dy;
+      if (!inBounds(nx, ny)) continue;
+      const terr = terrainAt(map, nx, ny);
+      if (terr.move >= 99) continue;
+      const occupant = unitAt(units, nx, ny);
+      if (occupant && occupant.side !== unit.side) continue;
+      const cost = cur.cost + terr.move;
+      if (cost > unit.mov) continue;
+      const k = key(nx, ny);
+      const prev = best.get(k);
+      if (!prev || cost < prev.cost) {
+        const node = { x: nx, y: ny, cost, path: [...cur.path, { x: nx, y: ny }] };
+        best.set(k, node);
         queue.push(node);
       }
     }
   }
-  // Cannot end a move on an occupied tile (allies included).
-  for (const k of [...best.keys()]) if (occupied.has(k)) best.delete(k);
+  // Occupied tiles are pass-through only (except the unit's own start).
+  for (const [k, node] of [...best.entries()]) {
+    const occupant = unitAt(units, node.x, node.y);
+    if (occupant && occupant !== unit) best.delete(k);
+  }
   return best;
 }
 
-export function pathTo(reach, x, y) {
-  const node = reach.get(key(x, y));
-  if (!node) return null;
-  const path = [];
-  for (let n = node; n; n = n.prev) path.unshift({ x: n.x, y: n.y });
-  return path;
-}
-
-// Every tile the unit could attack after moving (red overlay), and every
-// enemy currently in range from a given tile.
-export function threatTiles(battle, units, unit) {
-  const reach = reachable(battle, units, unit);
-  const [lo, hi] = CLASSES[unit.cls].range;
-  const out = new Set();
-  for (const tile of reach.values()) {
-    const bonus = hi > 1 ? terrainAt(battle, tile.x, tile.y).rangeBonus : 0;
-    for (let x = 0; x < COLS; x++) for (let y = 0; y < ROWS; y++) {
-      const d = Math.abs(x - tile.x) + Math.abs(y - tile.y);
-      if (d >= lo && d <= hi + bonus) out.add(key(x, y));
+// Breadth-first distance over passable terrain, ignoring units. The AI
+// uses this to advance around rivers and forests instead of hugging
+// the nearest bank.
+export function distanceField(sources, map) {
+  const dist = new Map();
+  const queue = [];
+  for (const s of sources) {
+    dist.set(key(s.x, s.y), 0);
+    queue.push({ x: s.x, y: s.y, d: 0 });
+  }
+  while (queue.length) {
+    const cur = queue.shift();
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const nx = cur.x + dx;
+      const ny = cur.y + dy;
+      if (!inBounds(nx, ny) || dist.has(key(nx, ny))) continue;
+      if (terrainAt(map, nx, ny).move >= 99) continue;
+      dist.set(key(nx, ny), cur.d + 1);
+      queue.push({ x: nx, y: ny, d: cur.d + 1 });
     }
   }
-  return out;
+  return dist;
 }
 
-export function targetsFrom(battle, units, unit, from) {
-  return units.filter((u) => u.hp > 0 && u.side !== unit.side && canHitFrom(battle, unit, from, u));
+// Ranged weapons gain +1 maximum range (and +1 attack) on a hill.
+export function effectiveRange(unit, map, fromX = unit.x, fromY = unit.y) {
+  const hill = terrainChar(map, fromX, fromY) === 'H';
+  const ranged = unit.maxRange > 1;
+  return {
+    min: unit.minRange,
+    max: unit.maxRange + (hill && ranged ? 1 : 0),
+    hillBonus: hill ? 1 : 0,
+  };
 }
 
-// Combat forecast — the numbers the player sees before committing.
-// Magic ignores armour; terrain def and avoid protect the defender.
-// A speed lead of 4+ earns a follow-up strike. Crits triple damage.
-export function forecast(battle, attacker, defender, from = attacker) {
-  const a = CLASSES[attacker.cls], d = CLASSES[defender.cls];
-  const magic = a.kind === 'magic';
-  const terr = terrainAt(battle, defender.x, defender.y);
-  const atkBonus = terrainAt(battle, from.x, from.y).name === 'Hill' ? 1 : 0;
-  const raw = attacker.atk + atkBonus - (magic ? 0 : defender.def + terr.def);
-  const dmg = Math.max(1, raw);
-  const hit = Math.max(30, Math.min(100, 85 + (attacker.skl - defender.spd) * 4 - terr.avoid));
-  const crit = Math.max(0, Math.min(40, attacker.skl - 4));
+export function inWeaponRange(unit, target, map, fromX = unit.x, fromY = unit.y) {
+  const r = effectiveRange(unit, map, fromX, fromY);
+  const d = Math.abs(fromX - target.x) + Math.abs(fromY - target.y);
+  return d >= r.min && d <= r.max;
+}
+
+export function targetsFrom(unit, units, map, fromX = unit.x, fromY = unit.y) {
+  return units.filter(
+    (u) => u.alive && u.side !== unit.side && inWeaponRange(unit, u, map, fromX, fromY),
+  );
+}
+
+export function healTargetsFrom(unit, units, map, fromX = unit.x, fromY = unit.y) {
+  if (!unit.heal) return [];
+  return units.filter(
+    (u) => u.alive && u.side === unit.side && u.hp < u.maxHp &&
+      inWeaponRange(unit, u, map, fromX, fromY),
+  );
+}
+
+// One side of a combat forecast: damage per strike, strike count from
+// the speed lead, hit and crit chances against the defender's tile.
+export function strikeForecast(attacker, defender, map, fromX = attacker.x, fromY = attacker.y) {
+  const defTerr = terrainAt(map, defender.x, defender.y);
+  const hillBonus = terrainChar(map, fromX, fromY) === 'H' ? 1 : 0;
+  const ignoresArmour = attacker.weapon === 'magic';
+  const armour = ignoresArmour ? 0 : defender.def + defTerr.def;
+  const damage = Math.max(1, attacker.atk + hillBonus - armour);
   const strikes = attacker.spd - defender.spd >= 4 ? 2 : 1;
-  return { dmg, hit, crit, strikes, magic };
+  const hit = clamp(85 + (attacker.skl - defender.spd) * 4 - defTerr.avoid, 30, 100);
+  const crit = clamp(attacker.skl - 4, 0, 40);
+  const expected = damage * strikes * (hit / 100) * (1 + 2 * (crit / 100));
+  return { damage, strikes, hit, crit, expected, lethal: damage * strikes >= defender.hp };
 }
 
-export function healAmount() { return 12; }
+export function combatForecast(attacker, defender, map) {
+  const atk = strikeForecast(attacker, defender, map);
+  const canCounter = inWeaponRange(defender, attacker, map) && defender.weapon !== 'staff';
+  const counter = canCounter ? strikeForecast(defender, attacker, map) : null;
+  return { atk, counter };
+}
 
-// Enemy AI: score every reachable tile by the best attack available from
-// it (expected damage, kill bonus, focus on the wounded and the fragile),
-// plus terrain safety, minus exposure to player threat. If nothing can be
-// attacked, advance toward the nearest hero while preferring cover.
-// Returns { to: {x,y}, target: unit|null }.
-export function chooseEnemyMove(battle, units, unit, rng) {
-  const reach = reachable(battle, units, unit);
-  const heroes = units.filter((u) => u.hp > 0 && u.side === 'player');
+// Enemy AI: score every reachable tile. Attacking tiles earn their
+// expected damage plus bonuses for a kill, for focusing the wounded,
+// and for hunting the cleric, mage and archer; the expected
+// counterattack is subtracted. Safe tiles earn terrain cover. With no
+// attack available the unit advances along the terrain distance field
+// toward the nearest hero. Seeded jitter breaks ties.
+export function chooseEnemyAction(unit, units, map, rng) {
+  const heroes = units.filter((u) => u.alive && u.side === 'hero');
+  if (!heroes.length) return { type: 'wait' };
+  // Vex holds his throne until a hero comes within five tiles.
+  if (unit.id.startsWith('vex')) {
+    const nearest = Math.min(...heroes.map((h) => manhattan(unit, h)));
+    if (nearest > 5) return { type: 'wait', hold: true };
+  }
+  const reach = reachableTiles(unit, units, map);
+  const field = distanceField(heroes, map);
   let best = null;
-  for (const tile of reach.values()) {
-    const terr = terrainAt(battle, tile.x, tile.y);
-    const targets = targetsFrom(battle, units, unit, tile);
-    let score = terr.def * 2.2 + terr.avoid * 0.06 + terr.heal * 0.8;
-    score -= tile.cost * 0.15;
-    let target = null;
-    for (const t of targets) {
-      const f = forecast(battle, unit, t, tile);
-      const expected = f.dmg * f.strikes * (f.hit / 100) * (1 + f.crit / 100);
-      let s = expected * 3;
-      if (f.dmg * f.strikes >= t.hp) s += 60;               // secure the kill
-      s += (1 - t.hp / t.maxHp) * 14;                        // focus the wounded
-      if (CLASSES[t.cls].kind === 'staff') s += 10;          // hunt the healer
-      if (CLASSES[t.cls].kind === 'magic' || CLASSES[t.cls].kind === 'bow') s += 6;
-      // Counterattack risk: standing in range of a strong reply hurts.
-      if (canHitFrom(battle, t, t, tile)) {
-        const back = forecast(battle, t, { ...unit, x: tile.x, y: tile.y });
-        s -= back.dmg * back.strikes * (back.hit / 100) * 1.6;
+  for (const node of reach.values()) {
+    const terr = terrainAt(map, node.x, node.y);
+    const cover = terr.def * 2 + terr.avoid / 10 + terr.heal * 1.5;
+    const targets = targetsFrom(unit, units, map, node.x, node.y);
+    if (targets.length) {
+      for (const target of targets) {
+        const f = strikeForecast(unit, target, map, node.x, node.y);
+        let score = f.expected * 3 + cover;
+        if (f.damage * f.strikes >= target.hp) score += 45;
+        score += (1 - target.hp / target.maxHp) * 22;
+        if (target.weapon === 'staff') score += 16;
+        else if (target.weapon === 'magic') score += 11;
+        else if (target.weapon === 'bow') score += 8;
+        if (inWeaponRange(target, unit, map, target.x, target.y) && target.weapon !== 'staff') {
+          const counter = strikeForecast(target, unit, map, target.x, target.y);
+          // The counter only lands if this unit fails to kill first.
+          const killChance = f.damage * f.strikes >= target.hp ? f.hit / 100 : 0;
+          score -= counter.expected * 2.2 * (1 - killChance);
+          if (counter.damage * counter.strikes >= unit.hp) score -= 18;
+        }
+        score += rng.range(0, 1.5);
+        if (!best || score > best.score) {
+          best = { type: 'attack', score, node, targetId: target.id };
+        }
       }
-      if (!target || s > target.score) target = { unit: t, score: s };
+    } else {
+      const d = field.get(key(node.x, node.y));
+      const advance = d === undefined ? -60 : -d * 6;
+      const score = advance + cover * 0.7 + rng.range(0, 1.5);
+      if (!best || score > best.score) {
+        best = { type: 'move', score, node, targetId: null };
+      }
     }
-    if (target) score += 100 + target.score;
-    else {
-      const nearest = Math.min(...heroes.map((h) => Math.abs(h.x - tile.x) + Math.abs(h.y - tile.y)));
-      score -= nearest * 4;
-      // The warlord holds his keep until heroes close in.
-      if (unit.cls === 'warlord' && nearest > 5) score -= tile.cost * 6;
-    }
-    score += rng.range(0, 1.5); // seeded tie-break, keeps AI from mirroring
-    if (!best || score > best.score) best = { to: { x: tile.x, y: tile.y }, target: target ? target.unit : null, score };
+  }
+  if (!best) return { type: 'wait' };
+  if (best.type === 'move' && best.node.x === unit.x && best.node.y === unit.y) {
+    return { type: 'wait', node: best.node };
   }
   return best;
-}
-
-// Initiative order: fastest first; ties broken by side then name so the
-// order is stable and readable on the turn-order bar.
-export function initiative(units) {
-  return units
-    .filter((u) => u.hp > 0)
-    .slice()
-    .sort((a, b) => b.spd - a.spd || (a.side === b.side ? a.name.localeCompare(b.name) : a.side === 'player' ? -1 : 1));
 }
